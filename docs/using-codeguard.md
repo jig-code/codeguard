@@ -7,10 +7,10 @@ page is what each engineer does.
 ## Install the plugin
 
 The plugin holds codeguard's review hooks and the writing-rules skill, and runs the
-codeguard CLI release its version names with
+codeguard CLI release `v0` names with
 [uv](https://docs.astral.sh/uv/getting-started/installation/), so uv is all anyone
-working in the project installs. Pinning the release keeps the hook and the CLI it runs
-on the same version. The first review after an install or upgrade takes a little longer
+working in the project installs. The hook and the CLI it runs both come from the `v0`
+tag, so they move to a release together. The first review after an install or upgrade takes a little longer
 while uv fetches that release and builds its environment.
 
 ### Claude Code

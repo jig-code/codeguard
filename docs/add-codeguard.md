@@ -53,7 +53,7 @@ jobs:
         with:
           credentials_json: ${{ secrets.GOOGLE_CREDENTIALS }}
           export_environment_variables: false
-      - uses: jig-code/codeguard@v0.11.0
+      - uses: jig-code/codeguard@v0
         env:
           CODEGUARD_JUDGE__PROVIDER: gemini
           CODEGUARD_JUDGE__MODEL: gemini-4-argon
@@ -119,12 +119,13 @@ it, so a `ref` must not be a branch. A private package needs a token in CI
 
 Local and CI reviews use the rules at a package's `ref`, so a commit gets the same rules
 everywhere, and a package release changes nothing until the project moves its `ref`.
-Pin the action to a release tag, as above, for the same reason.
+The examples use the major tag `v0`, which moves to each release. To get the same
+codeguard everywhere, pin the action to an exact release tag, such as `v0.13.0`, instead.
 
 Adopt each codeguard release and each rule package tag in its own PR, so whatever the
 upgrade changes in reviews and rule tests shows up there and nowhere else:
 
-- Move the action's tag (`jig-code/codeguard@v<version>`) to the new release.
+- If you pinned the action to an exact release, move its tag (`jig-code/codeguard@v<version>`) to the new release.
 - Move a rule package's `ref` in `.codeguard/config.yaml` to its new tag.
 
 To try a package release first, change `ref` locally, or point a `kind: path` package at

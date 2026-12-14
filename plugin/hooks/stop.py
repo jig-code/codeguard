@@ -6,7 +6,7 @@
 
 Usage: uv run --script stop.py <host>
 
-Runs `bin/codeguard`, which runs the codeguard release this plugin's version names.
+Runs `bin/codeguard`, which runs the codeguard release the major tag `v0` names.
 `CODEGUARD=<path>` runs another build instead, such as a checkout's `.venv/bin/codeguard`.
 
 Blocking diagnostics go to the agent in `reason`; everything else, codeguard's own

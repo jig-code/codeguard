@@ -102,7 +102,7 @@ while errors remain.
 
 **The CLI** is the core interface: `review` reviews a changeset; `test` runs pattern rule
 and gate tests, with no model; `eval` runs judge rule evals, repeated N times; `config`
-prints a setting. The plugin runs the CLI release its version names, and the GitHub
+prints a setting. The plugin runs the CLI release the major tag `v0` names, and the GitHub
 Action runs it in CI.
 
 ### Testing a rule
