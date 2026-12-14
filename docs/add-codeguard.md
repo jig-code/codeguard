@@ -53,7 +53,7 @@ jobs:
         with:
           credentials_json: ${{ secrets.GOOGLE_CREDENTIALS }}
           export_environment_variables: false
-      - uses: jig-code/codeguard@v0.11.0
+      - uses: jig-code/codeguard@v0.13.0
         env:
           CODEGUARD_JUDGE__PROVIDER: gemini
           CODEGUARD_JUDGE__MODEL: gemini-4-argon
