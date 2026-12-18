@@ -44,7 +44,7 @@ gitignored file such as `codeguard.local.yaml` and set
 For a private package in CI, pass the action a token that can read it:
 
 ```yaml
-      - uses: jig-code/codeguard@v0.13.0
+      - uses: jig-code/codeguard@v0
         with:
           packages-token: ${{ secrets.CODEGUARD_PACKAGES_TOKEN }}
 ```

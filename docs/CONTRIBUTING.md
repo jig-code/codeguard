@@ -103,8 +103,8 @@ Point a project's hooks at this clone.
   }
   ```
   Edits to `plugin/hooks/stop.py` apply on the next hook run. Edits to `hooks.json` or
-  `plugin.json` need `/reload-plugins`. The hook runs the codeguard release the plugin's
-  version names, not this clone's code: to review with this clone, start the agent with
+  `plugin.json` need `/reload-plugins`. The hook runs the codeguard release `v0`
+  names, not this clone's code: to review with this clone, start the agent with
   `CODEGUARD=/path/to/codeguard/.venv/bin/codeguard`.
 
   This clone's own `.claude/settings.json` runs its hooks with `.venv/bin/codeguard`, the
@@ -123,19 +123,15 @@ rule package needs it (a package's `codeguard` range is checked against the CLI'
 version). Engineers get only released versions; see [Keep the plugin up to
 date](using-codeguard.md#keep-the-plugin-up-to-date).
 
-1. Set the release's `<version>` in all four places, in the PR with the change or in a
-   PR of its own:
-   - `version` in `pyproject.toml`, which rule packages' `codeguard` ranges are checked
-     against;
-   - `version` in `plugin/.claude-plugin/plugin.json` and
-     `plugin/.codex-plugin/plugin.json`.
-     Claude Code installs a plugin update only when this changes, so a release with
-     the old version reaches no one;
-   - `version` in `plugin/bin/codeguard`, the codeguard release the plugin runs.
-
-   Between releases, `pyproject.toml`'s version may run ahead of the plugin's, which
-   names a release that is already tagged. CI fails a PR whose plugin manifests and
-   `plugin/bin/codeguard` give different versions.
+1. Set the release's `<version>`, in the PR with the change or in a PR of its own:
+   ```sh
+   uv version <version>
+   ```
+   This changes `version` in `pyproject.toml`, which rule packages' `codeguard` ranges
+   are checked against, and in `uv.lock`. It is the only place a release's version is
+   written: the plugin manifests have no `version`, so Claude Code versions the plugin by
+   its commit, `plugin/bin/codeguard` runs the release `v0` names, and the docs'
+   examples use `v0`.
 2. Validate:
    ```sh
    claude plugin validate .
@@ -146,8 +142,9 @@ date](using-codeguard.md#keep-the-plugin-up-to-date).
    git tag v<version> origin/main
    git push origin v<version>
    ```
-   The release workflow checks that all four versions match the tag, then moves
-   the major tag (`v0`) to the release. If it fails, fix the versions on `main`, then
+   The release workflow checks that `pyproject.toml`'s version is the tag's, and that
+   the plugin's Stop hook runs the tagged release, then moves the major tag (`v0`) to
+   the release. If it fails, fix the version on `main`, then
    move the tag to the fixed commit and push it again:
    ```sh
    git tag --force v<version> origin/main

@@ -13,7 +13,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: .github/scripts/check-versions.sh
       - uses: astral-sh/setup-uv@v10.2.0
       - run: uv run --frozen ruff check
       - run: uv run --frozen ruff format --check
