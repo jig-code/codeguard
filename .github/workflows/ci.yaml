@@ -51,29 +51,23 @@ jobs:
   llm-tests-affected:
     runs-on: ubuntu-latest
     outputs:
-      affected: ${{ steps.diff.outputs.affected }}
+      affected: ${{ steps.filter.outputs.affected }}
     steps:
       - uses: actions/checkout@v7
+      - id: filter
+        uses: dorny/paths-filter@v4
         with:
-          fetch-depth: 0
-      - id: diff
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ] \
-            || ! git cat-file -e "$BASE^{commit}"; then
-            echo "affected=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          changed=$(git diff --name-only "$BASE" HEAD -- \
-            src/codeguard ':(exclude)src/codeguard/cli' \
-            tests ':(exclude)tests/cli' \
-            evals pyproject.toml uv.lock .github/workflows/ci.yaml)
-          if [ -n "$changed" ]; then
-            echo "affected=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "affected=false" >> "$GITHUB_OUTPUT"
-          fi
+          predicate-quantifier: some-with-excludes
+          filters: |
+            affected:
+              - 'src/codeguard/**'
+              - '!src/codeguard/cli/**'
+              - 'tests/**'
+              - '!tests/cli/**'
+              - 'evals/**'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - '.github/workflows/ci.yaml'
   # One run of each fixture case verifies the change, stopping at the first failure.
   llm-tests-validity:
     needs: llm-tests-affected
