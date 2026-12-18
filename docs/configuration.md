@@ -73,7 +73,9 @@ leak.
 | `CODEGUARD_JUDGE__GEMINI__PROJECT` | unset; judging with Gemini without it is a config error | The Google Cloud project Gemini runs in; see [Gemini on Google Cloud](judges.md#gemini-on-google-cloud). |
 | `CODEGUARD_JUDGE__GEMINI__LOCATION` | `global` | The Vertex AI location Gemini runs in. |
 | `CODEGUARD_JUDGE__GEMINI__CREDENTIALS_FILE`, `CODEGUARD_JUDGE__GEMINI__API_KEY` | unset; judging with Gemini without one is a config error | How Gemini signs in: a service account key file, or an API key. Setting both is a config error. These Gemini settings come from the environment only: `judge.gemini` in the config file is a config error. |
-| `LOGFIRE_TOKEN` | none: nothing is sent | Sends a trace of each run to Logfire; see [Telemetry](telemetry.md). |
+| `LOGFIRE_TOKEN`, `LOGFIRE_BASE_URL` | unset | Send a trace of each run to Logfire, and say which Logfire region or instance; see [Telemetry](telemetry.md). |
+| `OTEL_*` | inherited from the agent | The standard OpenTelemetry variables, such as `OTEL_EXPORTER_OTLP_ENDPOINT`. codeguard's trace goes where they say, unless a `CODEGUARD_OTEL_*` variable is set; see [Telemetry](telemetry.md). |
+| `CODEGUARD_OTEL_<NAME>` | unset | Any one of them replaces every inherited `OTEL_*` variable in codeguard's process with the `CODEGUARD_OTEL_*` ones, read as `OTEL_<NAME>`. `CODEGUARD_OTEL_TRACES_EXPORTER=none` turns trace export off; see [Telemetry](telemetry.md). |
 
 ## No setting on purpose
 
