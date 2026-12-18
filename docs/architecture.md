@@ -19,9 +19,10 @@ is defined once and applies wherever code is written or reviewed.
 - Correction: every change is reviewed by deterministic checks and an LLM judge. The
   review runs when the agent stops and in CI, and errors block.
 
-codeguard has no rules and no languages built in. Projects and rule packages supply all
-of them. codeguard keeps private rules of its own for dogfooding, and ships no public
-rules.
+codeguard has no rules built in. Projects and rule packages supply all of them.
+codeguard keeps private rules of its own for dogfooding, and ships no public rules.
+Language data ships in the codeguard package: for each language it supports, a grammar
+manifest entry and a roles file (see **Languages** below).
 
 ### Non-goals
 
@@ -54,7 +55,16 @@ pattern rule or a judge rule. Passing one rule does not excuse violations owned 
 ### Components
 
 **Bindings** map files to a rule by path globs. A binding sets the rule's severity, its
-triggers, and its judge provider and model.
+triggers and `ignore` list, and its judge provider and model.
+
+**Triggers and `ignore`** decide which changes a rule runs on. A rule runs on every
+change by default, removals and edits included. `triggers` name roles (see **Languages**)
+or gates; a binding without `triggers` means `[any]`, so it runs on whatever `ignore`
+leaves. `ignore` removes changes from consideration and defaults to `[comment, import]`.
+A rule opts back in by leaving an entry out of its own `ignore`: a comment rule leaves out
+`comment`. `removal` is not in the default; a rule lists it to skip changes that only
+remove lines, which is the rule author's assertion that a removal can't make the rule
+fail. Triggers gate only: they add nothing to what the judge is sent.
 
 **The review pipeline** ([`review/review.py`](../src/codeguard/review/review.py)) is the
 same code on every surface, so a commit gets the same review at the agent's Stop, in CI
@@ -65,10 +75,9 @@ because that file has to change anyway.
 
 **The judge** grades one rule against one file's change, through the `claude` or `codex`
 CLI, Gemini on Vertex AI or Amazon Bedrock. Its instructions are
-[`review/judge.md`](../src/codeguard/review/judge.md). The change it gets is a standard
-unified diff with function context, and the syntax table in
-[`syntax/`](../src/codeguard/syntax/) finds the function or class around each changed
-line.
+[`review/judge.md`](../src/codeguard/review/judge.md). The change it gets is the unified diff
+libgit2 produces, with its context lines sized per file from the language's function
+roles so each hunk reaches the enclosing function, and sent unchanged.
 
 - The prompt holds only what the judge will certainly have to read; the judge decides
   from the rule what else to read, and reads it with its tools. The prompt never says
@@ -96,6 +105,27 @@ named, the `claude` CLI runs its own default and verdicts are keyed on `default`
 codeguard doesn't know which model that is, so a user who changes the CLI's default clears
 the cache themselves.
 
+**Languages** are described by data in the codeguard package
+([`syntax/`](../src/codeguard/syntax/)), not by code. Each language has a roles file of
+tree-sitter queries that capture the eight roles: the Helix text objects (function, class,
+parameter, comment, test), the `tags.scm` definitions, and an import overlay. Triggers name
+roles, not node kinds. Each roles file also holds the block data that scope needs (#20):
+captures for blocks, handlers and guarded blocks, so that widening a change stops at the
+changed block, with no language-free statement widening. Helix's MPL-2.0 query files are
+vendored unmodified with their license notice; every codeguard addition lives in a
+separate overlay file.
+
+**Grammars** come from tree-sitter-language-pack, pinned and checksummed, and ast-grep
+loads them as custom languages. codeguard builds no grammar of its own. The pack's Python
+grammar is Grammar Orchard's tree-sitter-python-orchard, whose node kinds differ from the
+official tree-sitter-python's, so Python roles files and queries target the Orchard kinds.
+Ruby and TypeScript use the official tree-sitter grammars. Linux and macOS are supported;
+CI runs on Linux.
+
+**A source file that doesn't parse** is skipped: no rule runs on it, and a non-blocking
+diagnostic names the file and the parse error. A config, roles file or query that fails to
+load is a fatal error at startup.
+
 **Host adapters** turn a hook payload into a CLI call, and the CLI's result into a block
 or a pass. The only adapter is for the Stop hook, which blocks every time the agent stops
 while errors remain.
@@ -108,6 +138,8 @@ Action runs it in CI.
 ### Testing a rule
 
 - Pattern rules and gates: `codeguard test`, with valid and invalid cases and snapshots.
+- Language packs: tests that each grammar loads, each roles query compiles, and each
+  language's role captures match their snapshots.
 - Judge rules: `codeguard eval`. Each case is a small fixture repository plus a change,
   with the expected violations. A case passes only when it gets the right verdict on
   every run. The eval prints the judge's reason for every case, as context
@@ -154,7 +186,10 @@ the code refer to.
 7. Code decides the candidate rules: bindings map files to rules, a preset list adds
    critical concerns, and triggers remove the rules whose code the change can't reach.
    Change classification may remove a candidate only by deciding the change cannot make it
-   fail; a failed or timed-out classification keeps every candidate. Choosing rules that
+   fail; a failed or timed-out classification keeps every candidate. Listing `removal` in
+   a rule's `ignore` is the rule author making that decision for removal-only changes. A
+   source file that doesn't parse is skipped with a non-blocking diagnostic, so no rule
+   runs on it. Choosing rules that
    no binding maps is out of scope until it can satisfy #2. Code decides each step's
    prompt.
 8. Only three steps call a model: change classification, the judge and verify. Caching
@@ -207,7 +242,7 @@ the code refer to.
 
 **Portability**
 
-17. The framework has no rules built in and depends on no language. Content is
-    discovered at runtime.
+17. The framework has no rules built in. Language data (roles files and the grammar
+    manifest) ships in the codeguard package, and rules are discovered at runtime.
 18. Claude Code and Codex are supported equally, each through its own adapter.
 19. An existing tool or host feature is used whenever it satisfies the other invariants.

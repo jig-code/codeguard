@@ -8,7 +8,9 @@ stops, in CI ([CI](add-codeguard.md#ci)), and when you run `codeguard review`
 
 A review reports only violations that a line the change adds, edits or removes is part
 of: one of the lines of the code that breaks the rule, a removed line counting where it
-was. These are the change's changed lines.
+was. These are the change's changed lines. A rule that lists `removal` in its
+[`ignore`](rule-formats.md#triggers-and-ignore) is not run on a change that only removes
+lines.
 What the line held before doesn't matter: editing a line that already broke a rule reports it,
 so code a change touches is left better than it was found. Untouched code isn't reported,
 even in the function or class around the change: adding a line to a method doesn't
@@ -21,6 +23,9 @@ file, and the other blocks of a statement around the change, such as the `except
 Added and removed blank lines are never part of a change, in any language. Other
 whitespace can change meaning, such as indentation in Python, so codeguard leaves it to
 the formatter. `--all` reviews every file whole.
+
+A source file that doesn't parse is skipped: no rule runs on it, and a diagnostic that
+doesn't block names the file and the parse error.
 
 A judge rule's violation has its binding's severity, so a violation of an `error` rule
 blocks:
