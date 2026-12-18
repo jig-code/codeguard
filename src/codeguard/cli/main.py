@@ -8,6 +8,7 @@ from pathlib import Path
 import logfire
 import pydantic_ai
 
+from codeguard.cli.codeguard_otel import CodeguardOtel
 from codeguard.cli.command_line import CommandLine, CommandLineError
 from codeguard.cli.config_command import ConfigCommand
 from codeguard.cli.eval_command import EvalCommand
@@ -52,6 +53,7 @@ def run(arguments: Sequence[str]) -> int:
 
 
 def _configure_telemetry() -> None:
+    CodeguardOtel.from_environment(os.environ).apply_to(os.environ)
     logfire.configure(
         send_to_logfire="if-token-present",
         service_name="codeguard",

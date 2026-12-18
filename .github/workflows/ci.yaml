@@ -46,8 +46,32 @@ jobs:
       - uses: ./
         with:
           logfire-token: ${{ secrets.LOGFIRE_TOKEN }}
+  # The LLM tests run the judge, never the CLI, so a change that touches only the CLI's code
+  # and tests, the docs or another workflow can't change their verdicts.
+  llm-tests-affected:
+    runs-on: ubuntu-latest
+    outputs:
+      affected: ${{ steps.filter.outputs.affected }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: filter
+        uses: dorny/paths-filter@v4
+        with:
+          predicate-quantifier: some-with-excludes
+          filters: |
+            affected:
+              - 'src/codeguard/**'
+              - '!src/codeguard/cli/**'
+              - 'tests/**'
+              - '!tests/cli/**'
+              - 'evals/**'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - '.github/workflows/ci.yaml'
   # One run of each fixture case verifies the change, stopping at the first failure.
   llm-tests-validity:
+    needs: llm-tests-affected
+    if: needs.llm-tests-affected.outputs.affected == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
