@@ -125,7 +125,8 @@ codeguard everywhere, pin the action to an exact release tag, such as `v0.13.0`,
 Adopt each codeguard release and each rule package tag in its own PR, so whatever the
 upgrade changes in reviews and rule tests shows up there and nowhere else:
 
-- If you pinned the action to an exact release, move its tag (`jig-code/codeguard@v<version>`) to the new release.
+- If you pinned the action to an exact release, move its tag
+  (`jig-code/codeguard@v<version>`) to the new release.
 - Move a rule package's `ref` in `.codeguard/config.yaml` to its new tag.
 
 To try a package release first, change `ref` locally, or point a `kind: path` package at
