@@ -75,9 +75,11 @@ because that file has to change anyway.
 
 **The judge** grades one rule against one file's change, through the `claude` or `codex`
 CLI, Gemini on Vertex AI or Amazon Bedrock. Its instructions are
-[`review/judge.md`](../src/codeguard/review/judge.md). The change it gets is the unified diff
-libgit2 produces, with its context lines sized per file from the language's function
-roles so each hunk reaches the enclosing function, and sent unchanged.
+[`review/judge.md`](../src/codeguard/review/judge.md). libgit2 computes the diff, with
+rename detection and line numbers. codeguard chooses the lines the judge sees from the
+language's roles and block captures: the enclosing function, the changed statement and its
+handlers, never a sibling block of it. It renders them as numbered rows with file line
+numbers, and marks where it omits lines. Triggers add nothing to them.
 
 - The prompt holds only what the judge will certainly have to read; the judge decides
   from the rule what else to read, and reads it with its tools. The prompt never says
@@ -90,9 +92,9 @@ roles so each hunk reaches the enclosing function, and sent unchanged.
 - The judge reports violations, never fixes (#21), with a reason for its verdict as
   context for whoever troubleshoots it.
 - Output that fails the verdict schema fails the run loudly (#11).
-- The judge is sent a change as a standard unified diff with function context, never an
-  excerpt codeguard builds itself, because a custom excerpt reinvents diffs and context
-  with the change is how GitHub reviews work.
+- codeguard never computes a diff itself: libgit2 does. What codeguard owns is which
+  lines of it the judge sees, because libgit2 has one context size per diff and no
+  whole-function option.
 - A configured model is passed to the provider by its full id; **The verdict cache**
   below says how that keys verdicts.
 
@@ -111,10 +113,9 @@ tree-sitter queries that capture the eight roles: the Helix text objects (functi
 parameter, comment, test), the `tags.scm` definitions, and an import overlay. Triggers name
 roles, not node kinds. Each roles file also holds the block data that scope needs (#20):
 captures for blocks, handlers and guarded blocks. Code, not the judge's instructions,
-enforces that scope: the judge's diff is libgit2's, but after the judge reports, codeguard
-removes from each violation's lines every sibling block of a statement the change lies in,
-such as the `except` or `else` of a `try` whose body changed, and drops a violation that
-has no changed line left. There is no language-free statement widening. Helix's MPL-2.0 query files are
+enforces that scope: the lines codeguard selects for the judge leave out every sibling
+block of a statement the change lies in, such as the `except` or `else` of a `try` whose
+body changed. There is no language-free statement widening. Helix's MPL-2.0 query files are
 vendored unmodified with their license notice; every codeguard addition lives in a
 separate overlay file.
 
