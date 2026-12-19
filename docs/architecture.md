@@ -19,9 +19,10 @@ is defined once and applies wherever code is written or reviewed.
 - Correction: every change is reviewed by deterministic checks and an LLM judge. The
   review runs when the agent stops and in CI, and errors block.
 
-codeguard has no rules and no languages built in. Projects and rule packages supply all
-of them. codeguard keeps private rules of its own for dogfooding, and ships no public
-rules.
+codeguard has no rules built in. Projects and rule packages supply all of them.
+codeguard keeps private rules of its own for dogfooding, and ships no public rules.
+Language data ships in the codeguard package: for each language it supports, a set of
+roles files, which are ast-grep rules (see **Languages** below).
 
 ### Non-goals
 
@@ -54,7 +55,16 @@ pattern rule or a judge rule. Passing one rule does not excuse violations owned 
 ### Components
 
 **Bindings** map files to a rule by path globs. A binding sets the rule's severity, its
-triggers, and its judge provider and model.
+triggers and `ignore` list, and its judge provider and model.
+
+**Triggers and `ignore`** decide which changes a rule runs on. `ignore` removes changes
+before anything else is considered, and defaults to `[comment, import]`. A rule that needs
+them leaves the entry out of its own `ignore`: a comment rule leaves out `comment`.
+`removal` is not in the default; a rule lists it to skip changes that only remove lines,
+which is the rule author's assertion that a removal can't make the rule fail. `triggers`
+then narrow what is left: they name roles or gates (see **Languages** below), and a
+binding without `triggers` means `[any]`. Triggers gate only: they add nothing to what the
+judge is sent.
 
 **The review pipeline** ([`review/review.py`](../src/codeguard/review/review.py)) is the
 same code on every surface, so a commit gets the same review at the agent's Stop, in CI
@@ -65,10 +75,11 @@ because that file has to change anyway.
 
 **The judge** grades one rule against one file's change, through the `claude` or `codex`
 CLI, Gemini on Vertex AI or Amazon Bedrock. Its instructions are
-[`review/judge.md`](../src/codeguard/review/judge.md). The change it gets is a standard
-unified diff with function context, and the syntax table in
-[`syntax/`](../src/codeguard/syntax/) finds the function or class around each changed
-line.
+[`review/judge.md`](../src/codeguard/review/judge.md). libgit2 computes the diff, with
+rename detection and line numbers. codeguard chooses the lines the judge sees from the
+language's roles and block captures: the enclosing function and the changed statement
+with its `except` or `else` clauses, but never an unchanged sibling block. It renders them
+as numbered rows with file line numbers, and marks where it omits lines.
 
 - The prompt holds only what the judge will certainly have to read; the judge decides
   from the rule what else to read, and reads it with its tools. The prompt never says
@@ -81,9 +92,8 @@ line.
 - The judge reports violations, never fixes (#21), with a reason for its verdict as
   context for whoever troubleshoots it.
 - Output that fails the verdict schema fails the run loudly (#11).
-- The judge is sent a change as a standard unified diff with function context, never an
-  excerpt codeguard builds itself, because a custom excerpt reinvents diffs and context
-  with the change is how GitHub reviews work.
+- codeguard never computes a diff; it only chooses which lines of libgit2's diff the judge
+  sees, because libgit2 can't widen context to a whole function.
 - A configured model is passed to the provider by its full id; **The verdict cache**
   below says how that keys verdicts.
 
@@ -95,6 +105,36 @@ the project or a package names keys its verdicts, so changing it judges afresh. 
 named, the `claude` CLI runs its own default and verdicts are keyed on `default`:
 codeguard doesn't know which model that is, so a user who changes the CLI's default clears
 the cache themselves.
+
+**Languages** are described by data in the codeguard package
+([`syntax/`](../src/codeguard/syntax/)), not by code. Each language has roles files:
+ast-grep YAML rules, written by codeguard, that capture eight roles, among them function,
+class, parameter, comment, test and import. Triggers name roles, not node kinds; the
+built-in change-kind names that earlier bindings use are accepted as aliases for roles or
+gates.
+
+Roles and gates are both ast-grep rules, so only ast-grep's built-in grammars work:
+Python, Ruby, TypeScript, TSX and JavaScript. codeguard loads no other grammar and builds
+none. Python's `comment` role includes a rule matching docstrings:
+a string that is the first statement in a function, class or module body.
+
+A roles file also holds internal entries for blocks, handlers and guarded blocks, used only
+for scope (#20). Rules can't name them in `triggers`; the public vocabulary stays at eight
+roles.
+
+Code, not the judge's instructions, enforces that scope: the lines codeguard selects
+for the judge leave out every sibling block of a statement the change lies in, such as the
+`except` or `else` of a `try` whose body changed. There is no language-free statement
+widening. Linux and macOS are supported; CI runs on Linux.
+
+**Narrowing a rule** further is done when its cost warrants it. The rule's fire and skip
+rate and its verdicts, per language, are measured first. If the rule fires on changes it
+can't fail on, its author adds a gate: a per-language ast-grep rule that the rule owns and
+names in its `triggers`.
+
+**A source file that doesn't parse** is skipped: no rule runs on it, and a non-blocking
+diagnostic names the file and the parse error. A config, roles file or rule that fails to
+load is a fatal error at startup.
 
 **Host adapters** turn a hook payload into a CLI call, and the CLI's result into a block
 or a pass. The only adapter is for the Stop hook, which blocks every time the agent stops
@@ -108,6 +148,8 @@ Action runs it in CI.
 ### Testing a rule
 
 - Pattern rules and gates: `codeguard test`, with valid and invalid cases and snapshots.
+- Roles files: tests that each roles rule loads and each language's role captures match
+  their snapshots.
 - Judge rules: `codeguard eval`. Each case is a small fixture repository plus a change,
   with the expected violations. A case passes only when it gets the right verdict on
   every run. The eval prints the judge's reason for every case, as context
@@ -154,9 +196,10 @@ the code refer to.
 7. Code decides the candidate rules: bindings map files to rules, a preset list adds
    critical concerns, and triggers remove the rules whose code the change can't reach.
    Change classification may remove a candidate only by deciding the change cannot make it
-   fail; a failed or timed-out classification keeps every candidate. Choosing rules that
-   no binding maps is out of scope until it can satisfy #2. Code decides each step's
-   prompt.
+   fail; a failed or timed-out classification keeps every candidate. Listing `removal` in
+   a rule's `ignore` is the rule author making that decision for removal-only changes.
+   Choosing rules that no binding maps is out of scope until it can satisfy #2. Code
+   decides each step's prompt.
 8. Only three steps call a model: change classification, the judge and verify. Caching
    and recall tests bound their variation. Every other step is
    deterministic.
@@ -207,7 +250,7 @@ the code refer to.
 
 **Portability**
 
-17. The framework has no rules built in and depends on no language. Content is
-    discovered at runtime.
+17. The framework has no rules built in. Language data (roles files) ships in the
+    codeguard package; rules are discovered at runtime.
 18. Claude Code and Codex are supported equally, each through its own adapter.
 19. An existing tool or host feature is used whenever it satisfies the other invariants.
