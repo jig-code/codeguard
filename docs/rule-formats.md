@@ -51,7 +51,7 @@ A binding without `triggers` gets `[any]`: the rule runs on every change `ignore
 A trigger is a role or a gate. The built-in change kinds that earlier packages name, such as
 `function-body` or `call`, are still accepted as aliases for roles or gates, so existing
 bindings keep working. The roles are the eight each language's roles file
-captures (see **Languages** in [architecture.md](architecture.md#components)). A gate is an ast-grep rule in
+captures (see the `syntax/` entry in the [code map](architecture.md#code-map)). A gate is an ast-grep rule in
 `<ruleset>/gates/<id>.yml`, tested like a pattern rule by `rule-tests/<id>-test.yml`
 (`invalid` cases are code the gate matches):
 

@@ -1,139 +1,210 @@
 # codeguard's architecture
 
-This document says why codeguard works as it does and the invariants its design keeps. A
-change to codeguard must keep every invariant here; a change that would break one needs
-the maintainers' approval before it is made. How each part works is in its code.
+This document is for anyone reading codeguard's code or proposing a change to it. It gives
+the shape of the system and the constraints its design keeps, so changes don't drift. How
+each part works is in its code; it isn't repeated here. Names below are modules and
+types to find with symbol search.
 
-## How codeguard works
+Each **Invariant** is a constraint every change must keep. A change that would break one
+needs the maintainers' approval before it is made.
 
-### Purpose
+## Bird's-eye view
 
 codeguard raises the floor of the quality of code that a coding agent (Claude Code or
-Codex) writes on its own. It does that by defining rules the agent follows in its
-development loop, and by reviewing every change against those rules when the agent stops
-and in CI. Rules cover architecture and design as well as code-level practice. Each rule
-is defined once and applies wherever code is written or reviewed.
+Codex) writes on its own. Rules state conventions. Every change is reviewed against them
+when the agent stops and in CI, by deterministic checks and an LLM judge, and errors
+block. Rules cover architecture and design as well as code-level practice.
+
+codeguard has no rules built in. Projects and rule packages supply all of them. It keeps
+private rules of its own for dogfooding and ships no public rules. What ships in the
+package is language data: ast-grep rules that say what the code in each supported
+language is made of.
+
+**Invariant:** the framework has no rules built in; rules are discovered at runtime.
+
+Not goals:
 
 - Prevention, giving the writing agent a rule's text before it edits, is a future
   enhancement.
-- Correction: every change is reviewed by deterministic checks and an LLM judge. The
-  review runs when the agent stops and in CI, and errors block.
-
-codeguard has no rules built in. Projects and rule packages supply all of them.
-codeguard keeps private rules of its own for dogfooding, and ships no public rules.
-Language data ships in the codeguard package: for each language it supports, a set of
-roles files, which are ast-grep rules (see **Languages** below).
-
-### Non-goals
-
-- codeguard doesn't enforce that a skill is loaded before an edit, because enforcing a
-  skill load is out of scope and not important.
-- codeguard doesn't re-send a judge request that times out, because that would block CI
-  for minutes: a call that regularly takes over 60 seconds means something is wrong.
+- Enforcing that a skill is loaded before an edit is out of scope.
+- A judge request that times out isn't re-sent. That would block CI for minutes, and a
+  call that regularly takes over 60 seconds means something is wrong.
 
 ### Rules
 
-A rule states one convention for code and why it matters. Each convention has one kind of
-rule (#1):
+A rule states one convention for code and why it matters. A convention has one kind of
+rule, never both:
 
 - A pattern rule is an ast-grep rule, for a convention that can be checked mechanically.
-  Its note explains why the convention exists and how to fix a violation.
+  Only code checks it, never an LLM. It matches one language, so a convention covering
+  several languages gets one pattern rule per language and no other copy.
 - A judge rule is one plain Markdown file, `rules/judge/<id>.md`, for a convention that
-  needs judgment. The judge grades against the file's text (#2). Its format is in
+  needs judgment, whatever languages the code is in. Its format is in
   [Rule formats](rule-formats.md#a-judge-rules-binding).
 
+**Invariant:** everything the judge enforces for a rule is in its rule file, and the judge
+gets that file's text unparsed. There is no separate review rubric.
+
 Rules live in a project's `.codeguard/` directory or come from rule packages fetched from
-git and pinned to a tag. Every surface reviews with the same rules.
+git and pinned to a tag. **Invariant:** each file-to-rule mapping is defined in one
+place, the bindings.
 
-Use the writing-rules skill's
+The writing-rules skill's
 [tool-selection guidance](../plugin/skills/writing-rules/references/choosing-a-tool.md)
-to decide whether a convention belongs to a static analysis tool other than codeguard, a
-pattern rule or a judge rule. Passing one rule does not excuse violations owned by other checks.
+says whether a convention belongs to a static analysis tool other than codeguard, a
+pattern rule or a judge rule. Passing one rule does not excuse violations owned by other
+checks.
 
-### Components
+### How a review runs
 
-**Bindings** map files to a rule by path globs. A binding sets the rule's severity, its
-triggers and `ignore` list, and its judge provider and model.
+The same review engine runs on every surface: the agent's Stop hook, CI and
+`codeguard review`. It selects rules by binding and trigger, runs pattern rules, then
+calls the judge for each rule a change could make fail. What a review reports is in
+[How a review works](how-a-review-works.md).
 
-**Triggers and `ignore`** decide which changes a rule runs on. Two filters apply in
-order: `ignore` drops changes, then `triggers` keep only the changes the rule cares about.
-Both are set on the binding; their defaults and use are in
-[Triggers and ignore](rule-formats.md#triggers-and-ignore). Roles and gates are defined
-under **Languages** below. Triggers only choose which changes run the rule. They never
-change what the judge is sent.
+**Invariant:** local and CI reviews run the same engine, with the same routing, checks,
+judge template and diagnostic schema.
 
-**Languages** are described by data in the codeguard package
-([`syntax/`](../src/codeguard/syntax/)), not by code. Each language has roles files:
-ast-grep YAML rules, written by codeguard, that capture eight roles, among them function,
-class, parameter, comment, test and import. A trigger names a role. Roles and gates are
-both ast-grep rules, so only ast-grep's built-in grammars work, and codeguard loads no
-other.
+## Code map
 
-A roles file also holds internal entries for blocks, handlers and guarded blocks. They
-bound the lines the judge sees (#19) and can't be named in `triggers`. Code, not the
-judge's instructions, enforces that bound.
+`review/` is the review engine: bindings, the pipeline in `review.py`, the judge and its
+instructions (`judge.md`), the verdict cache and diagnostics. Everything a review does
+is here, and it is the only code that decides what a review runs.
 
-**A gate** is a per-language ast-grep rule that a rule owns and names in its `triggers`.
-Add one only when a rule's cost warrants it: first measure the rule's fire and skip rate
-and its verdicts, per language. If the rule fires on changes it can't fail on, write a
-gate that matches only the code it can fail on.
+`syntax/` and its `languages/` data turn a file into the roles a trigger can name. Languages
+are data (ast-grep YAML), not code, so only ast-grep's built-in grammars work and adding a
+language adds no Python.
 
-**A source file that doesn't parse** is skipped with a non-blocking diagnostic
-([how a review works](how-a-review-works.md)). A config, roles file or rule that fails to
-load is a fatal error at startup.
+`pattern_rules/`, `ast_grep/` and `rule_validation/` load, validate and test pattern rules
+and gates.
 
-**The review pipeline** ([`review/review.py`](../src/codeguard/review/review.py)) is the
-same code on every surface, so a commit gets the same review at the agent's Stop, in CI
-and from `codeguard review` (#4). Triggers and gates run first and cheaply, so the judge,
-the costly step, is called only for a rule the change could make fail (#19). Pattern
-rules run before the judge, and a file with a blocking pattern diagnostic skips it,
-because that file has to change anyway.
+`claude_provider/`, `codex_provider/` and `api_provider/` carry a judge request to a model.
+Each is the only code that knows its provider; `review/` knows none.
 
-**The judge** grades one rule against one file's change, through the `claude` or `codex`
-CLI, Gemini on Vertex AI or Amazon Bedrock. Its instructions are
-[`review/judge.md`](../src/codeguard/review/judge.md).
+`config/`, `project/`, `packages/` and `repository/` find a project's configuration, its
+rule packages and the git changeset under review.
 
-*What it is sent.* libgit2 computes the diff, with rename detection and line numbers.
-codeguard never computes a diff; it only chooses which lines of it the judge sees, because
-libgit2 can't widen context to a whole function. It picks the lines by the scope
-rule in #19, and renders them as numbered rows with file line numbers, marking where it
-omits lines.
+`cli/` is the core interface: reviewing, testing rules, evaluating judge rules and printing
+settings. `plugin/` holds the host integration. The plugin runs the CLI release the major
+tag `v0` names, and the GitHub Action runs it in CI. Claude Code and Codex are supported
+equally, each through its own adapter. **Invariant:** an existing tool or host feature is
+used whenever it satisfies the other invariants.
 
-*What it may read.*
+`judge_evals/` runs judge rule evals. `tests/` and `evals/` test codeguard itself.
 
-- The prompt holds only what the judge will certainly have to read; the judge decides
-  from the rule what else to read, and reads it with its tools. The prompt never says
-  what to read or when, so a rule's verdict rests on the rule's text alone. When a model
-  fails to read what an obvious case needs, that is a finding about the model, not a
-  reason to change the prompt.
-- Each provider runs isolated (#6).
+### Boundaries
 
-*What it returns.*
+- The review engine never sees a host. Adapters turn a hook payload into a CLI call and
+  its result into a block or a pass. **Invariant:** hook inputs come only from documented
+  host payloads, never from the transcript. The Stop hook blocks every time the agent
+  stops while errors remain.
+- Triggers and `ignore` only choose which changes run a rule. They never change what the
+  judge is sent. Both are set on the binding
+  ([Triggers and ignore](rule-formats.md#triggers-and-ignore)).
+- Internal roles (blocks, handlers, guarded blocks) bound the lines the judge sees. They
+  can't be named in `triggers`. Code, not the judge's instructions, enforces that bound.
+- A gate is a per-language ast-grep rule a rule owns and names in its `triggers`. Add one
+  only when a rule's cost warrants it: first measure the rule's fire and skip rate and its
+  verdicts, per language.
 
-- The judge gives a reason for its verdict, as context for whoever troubleshoots it. It
-  never fixes (#20).
-- Output that fails the verdict schema fails the run loudly (#10).
+## Cross-cutting concerns
 
-*Which model.* A configured model is passed to the provider by its full id.
-**The verdict cache** below says how that keys verdicts.
+### What a review checks
 
-**The verdict cache** ([`review/cached_judge.py`](../src/codeguard/review/cached_judge.py))
-reuses a verdict until something the judge's answer depends on changes, so an agent that
-stops again without changing a file doesn't pay for the same judgement twice. Evals and
-CI never use it: an eval tests the rule, and CI judges a commit fresh. A model a binding,
-the project or a package names keys its verdicts, so changing it judges afresh. With none
-named, the `claude` CLI runs its own default and verdicts are keyed on `default`:
-codeguard doesn't know which model that is, so a user who changes the CLI's default clears
-the cache themselves.
+A review checks the change, not the files it touches.
 
-**Host adapters** turn a hook payload into a CLI call, and the CLI's result into a block
-or a pass. The only adapter is for the Stop hook, which blocks every time the agent stops
-while errors remain.
+**Invariant:** a rule runs only when the change could make it fail.
 
-**The CLI** is the core interface: `review` reviews a changeset; `test` runs pattern rule
-and gate tests, with no model; `eval` runs judge rule evals, repeated N times; `config`
-prints a setting. The plugin runs the CLI release the major tag `v0` names, and the GitHub
-Action runs it in CI.
+**Invariant:** a violation is reported only when the changed code is part of it, whether
+or not the base already had it. A changed line that breaks a rule is reported, so code a
+change touches ends up conforming. Untouched code is not reported, even inside the changed
+function or class.
+
+**Invariant:** scope extends up, never sideways. The enclosing function, class and module
+count only for violations the changed code is part of: an added method that gives its class
+a new responsibility is reported, on the added code. Siblings never count: other
+functions, and the other blocks of a statement (an edit to a `try` block doesn't make its
+untouched `except` part of the change). The judge may read them as context.
+
+A rule that lists `removal` in its `ignore` skips removal-only changes: its author asserts
+that a removal can't make it fail.
+
+### What the judge is given and may do
+
+libgit2 computes the diff, with rename detection and line numbers. codeguard never
+computes a diff; it only chooses which lines the judge sees, because libgit2 can't widen
+context to a whole function.
+
+**Invariant:** the prompt holds only what the judge will certainly have to read. The judge
+decides from the rule what else to read, with its tools, and the prompt never says what to
+read or when, so a rule's verdict rests on the rule's text alone. When a model fails to
+read what an obvious case needs, that is a finding about the model, not a reason to change
+the prompt.
+
+**Invariant:** the judge sees only what the harness passes it and what it reads with
+read-only tools from the review's files. No user or project config, CLAUDE.md, hooks,
+plugins or skills reach it. Each provider runs isolated.
+
+**Invariant:** the judge reports violations, never fixes. A rule file states what breaks
+the rule, not how to change the code. At Stop the agent's session decides the fix; CI
+only reports. The judge gives a reason for its verdict as context for whoever troubleshoots
+it, and nothing checks the reason.
+
+### Determinism and caching
+
+**Invariant:** code decides the candidate rules and each step's prompt, and every judge
+input is deterministic: the same files and rule file give the same prompt on every
+surface and machine. What the judge reads with its tools comes from the same files on every
+surface, and providers with file-read tracking record those dependencies.
+
+**Invariant:** only the judge calls a model. Every other step is deterministic, and
+caching bounds the judge's variation.
+
+The verdict cache (`review/cached_judge.py`) reuses a verdict until something the judge's
+answer depends on changes, so an agent that stops again without changing a file doesn't
+pay for the same judgement twice. Evals and CI never use it: an eval tests the rule, and CI
+judges a commit fresh. A configured model keys the verdicts. With none configured, the
+`claude` CLI runs its own default and verdicts are keyed on `default`: codeguard doesn't
+know which model that is, so a user who changes the CLI's default clears the cache
+themselves.
+
+Choosing rules that no binding maps is out of scope until it can satisfy the rule-file
+invariant above.
+
+### Failure and blocking
+
+**Invariant:** an internal error fails loud, with a visible message and an error span.
+Output that fails the verdict schema fails the run. A source file that doesn't parse is
+skipped with a non-blocking diagnostic; a config, roles file or rule that fails to load is
+a fatal error at startup.
+
+A failed judge call takes its rule's severity, and where it goes depends on the surface:
+
+- Locally, it goes to the developer and never blocks the agent, which can't fix it. A
+  rule's own error still blocks every stop until it is fixed.
+- In CI, it fails the review unless a bypass allows it. A bypass is explicit and per
+  change, never the default.
+
+**Invariant:** severity decides blocking. An `error` blocks the Stop hook and CI;
+`warning`, `info` and `hint` never block. A pattern rule's severity is in its YAML; a judge
+rule's is its binding's (default `error`). A project may override a package rule's
+severity or exclude the rule. An override is a bypass, and the Stop hook tells the agent
+not to use one to silence errors. CI never makes fixes.
+
+**Invariant:** write-time hooks block only for a failed deterministic check or a judged
+`error` violation. Findings that don't block go only to the person, because anything sent
+to the agent at Stop continues its turn and acts as a block.
+
+### Scale and cost
+
+**Invariant:** independent concerns are judged in parallel, one request each, on every
+surface. Their diagnostics merge into one result.
+
+**Invariant:** every stage records its time and cost. Optimizations wait until metrics
+show where time and cost go.
+
+Local judging can use a Claude subscription. CI authentication comes from the
+environment.
 
 ### Testing a rule
 
@@ -141,9 +212,9 @@ Action runs it in CI.
 - Roles files: tests check that each roles rule loads and that each language's role
   captures match their snapshots.
 - Judge rules: `codeguard eval`. Each case is a small fixture repository plus a change,
-  with the expected violations. A case passes only when it gets the right verdict on
-  every run. The eval prints the judge's reason for every case, as context
-  for fixing the rule's wording; nothing checks it.
+  with the expected violations. A case passes only when it gets the right verdict on every
+  run. The eval prints the judge's reason for every case, as context for fixing the rule's
+  wording.
 - Rule failures: fix a failing case in the rule's wording or in the case. Never:
   - re-run it until it passes;
   - steer the judge in the prompt;
@@ -152,96 +223,3 @@ Action runs it in CI.
   [eval case guidance](../plugin/skills/writing-rules/references/judge-rules.md#write-a-few-clear-eval-cases).
   codeguard's judge fixtures test the judge instead, and follow the
   [LLM test guidelines](../.claude/skills/test-quality/references/eval-testing-guidelines.md#cases).
-
-## Invariants
-
-Every design must satisfy these. Each number is a stable identifier that other docs and
-the code refer to.
-
-**Single source**
-
-1. Each convention is checked by one kind of rule, never both: a pattern rule when it can
-   be checked mechanically, otherwise a judge rule. A judge rule is one file, whatever
-   languages the code it reviews is in. A pattern rule matches one language, so a
-   convention gets one pattern rule for each language of the code the convention covers,
-   and no other copy. A pattern rule is checked only by code, never by an LLM.
-2. Everything the judge enforces for a rule is in its rule file, `rules/judge/<id>.md`,
-   and the judge gets that file's text unparsed. There is no separate review rubric.
-3. Each file-to-rule mapping is defined in exactly one place: the bindings.
-
-**The same review locally and in CI**
-
-4. Local and CI reviews run the same engine: the same routing, checks, judge template and
-   diagnostic schema.
-5. Every judge input is deterministic: the same files and rule file give the same
-   prompt on every surface and machine. What the judge reads with its tools comes from the
-   same files on every surface, and providers with file-read tracking record those
-   dependencies. The verdict itself may vary, within the bounds #8 sets.
-6. The judge sees only what the harness passes it and what it reads with read-only tools
-   from the review's files. No user or project config, CLAUDE.md, hooks, plugins or skills
-   reach it.
-
-**Deterministic except where stated**
-
-7. Code decides the candidate rules and each step's prompt.
-   - Bindings map files to rules, and triggers remove the rules whose code the change
-     can't reach.
-   - A rule that lists `removal` in its `ignore` skips removal-only changes: its author
-     asserts that a removal can't make it fail.
-   - Choosing rules that no binding maps is out of scope until it can satisfy #2.
-8. Only the judge calls a model. Caching bounds its variation. Every other step is
-   deterministic.
-9. Hook inputs come only from documented host payloads, never from the transcript.
-
-**Progress and blocking**
-
-10. An internal error fails loud: a visible message and an error span. A failed judge
-    call takes its rule's severity, and where it goes depends on the surface:
-    - Locally, it goes to the developer and never blocks the agent, which can't fix it.
-      A rule's own error still blocks every stop until it is fixed.
-    - In CI, it fails the review unless a bypass allows it. A bypass is explicit and per
-      change, never the default.
-11. Write-time hooks block only for a failed deterministic check or a judged `error`
-    violation. Findings that don't block go only to the person, because anything sent to
-    the agent at Stop continues its turn and acts as a block.
-12. Severity decides blocking: an `error` blocks the Stop hook and CI; `warning`, `info`
-    and `hint` never block.
-    - A pattern rule's severity is in its YAML; a judge rule's is its binding's (default
-      `error`).
-    - A project may override a package rule's severity or exclude the rule. An override is
-      a bypass, and the Stop hook tells the agent not to use one to silence errors.
-    - CI never makes fixes.
-
-**Scale and cost**
-
-13. Independent concerns are judged in parallel, one request each, on every surface.
-    Their diagnostics merge into one result.
-14. Every stage records its time and cost. Optimizations wait until metrics show where
-    time and cost go.
-15. Local judging can use a Claude subscription. CI authentication comes from the
-    environment.
-
-**Portability**
-
-16. The framework has no rules built in. Language data (roles files) ships in the
-    codeguard package; rules are discovered at runtime.
-17. Claude Code and Codex are supported equally, each through its own adapter.
-18. An existing tool or host feature is used whenever it satisfies the other invariants.
-
-**What a review checks**
-
-19. A review checks the change, not the files it touches:
-    - A rule runs only when the change could make it fail.
-    - A violation is reported only when the changed code is part of it, whether or not
-      the base already had it. A changed line that breaks a rule is reported, so code a
-      change touches ends up conforming.
-    - Untouched code is not reported, even inside the changed function or class.
-    - Scope extends up, never sideways. The enclosing function, class and module count
-      only for violations the changed code is part of: an added method that gives its
-      class a new responsibility is reported, on the added code. Siblings never count:
-      other functions, and the other blocks of a statement (an edit to a `try` block
-      doesn't make its untouched `except` part of the change). The judge may read them as
-      context.
-20. The judge reports violations, never fixes. At Stop, the agent's session decides the
-    fix; CI only reports. A rule file states what breaks the rule, not how to change the
-    code.
