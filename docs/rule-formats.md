@@ -51,7 +51,7 @@ A binding without `triggers` gets `[any]`: the rule runs on every change `ignore
 A trigger is a role or a gate. The built-in change kinds that earlier packages name, such as
 `function-body` or `call`, are still accepted as aliases for roles or gates, so existing
 bindings keep working. The roles are the eight each language's roles file
-captures (see [Languages](architecture.md#components)). A gate is an ast-grep rule in
+captures (see **Languages** in [architecture.md](architecture.md#components)). A gate is an ast-grep rule in
 `<ruleset>/gates/<id>.yml`, tested like a pattern rule by `rule-tests/<id>-test.yml`
 (`invalid` cases are code the gate matches):
 
@@ -70,12 +70,14 @@ so the blank line before a new method doesn't make its class part of the change.
 that needs every change says `triggers: [any]`; `codeguard test` warns on `any`.
 Triggers only gate: they add nothing to what the judge is sent.
 
-`ignore` removes changes before triggers apply. It defaults to `[comment, import]`:
+`ignore` removes changes before triggers apply. It defaults to `[comment, import]`. This
+rule reads comments, so it leaves `comment` out of `ignore`, and it skips removal-only
+changes:
 
 ```yaml
 rule: no-commented-out-code
 paths: ["**/*.py"]
-ignore: [import, removal]   # runs on comments; skips removal-only changes
+ignore: [import, removal]
 ```
 
 - A rule opts back in by leaving an entry out of its own `ignore`; a rule about comments
