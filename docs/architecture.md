@@ -33,16 +33,15 @@ roles files, which are ast-grep rules (see **Languages** below).
 
 ### Rules
 
-A rule states one convention for code and why it matters. Each convention is checked
-by one kind of rule, never both:
+A rule states one convention for code and why it matters. Each convention has one kind of
+rule (#1):
 
 - A pattern rule is an ast-grep rule, for a convention that can be checked mechanically.
-  Only code checks it, never a model. Its note explains why the convention exists and
-  how to fix a violation.
+  Its note explains why the convention exists and how to fix a violation.
 - A judge rule is one plain Markdown file, `rules/judge/<id>.md`, for a convention that
   needs judgment: a title, one sentence stating the convention, and a `## Why` section
   saying why it matters. Every binding names it with `rule: <id>`. The judge grades
-  against the file's text, which it gets unparsed. There is no separate rubric.
+  against the file's text (#2).
 
 Rules live in a project's `.codeguard/` directory or come from rule packages fetched from
 git and pinned to a tag. Every surface reviews with the same rules.
@@ -109,9 +108,8 @@ CLI, Gemini on Vertex AI or Amazon Bedrock. Its instructions are
 
 *What it is sent.* libgit2 computes the diff, with rename detection and line numbers.
 codeguard never computes a diff; it only chooses which lines of it the judge sees, because
-libgit2 can't widen context to a whole function. It picks the enclosing function and the
-changed statement with its `except` or `else` clauses, but never an unchanged sibling
-block, and renders them as numbered rows with file line numbers, marking where it omits
+libgit2 can't widen context to a whole function. It picks the lines by the scope
+rule in #20, and renders them as numbered rows with file line numbers, marking where it omits
 lines.
 
 *What it may read.*
@@ -121,14 +119,12 @@ lines.
   what to read or when, so a rule's verdict rests on the rule's text alone. When a model
   fails to read what an obvious case needs, that is a finding about the model, not a
   reason to change the prompt.
-- Each provider runs isolated (#6): no user or project config, instructions, hooks,
-  plugins, memory or skills reach it, so a verdict depends only on the rule and the
-  repository.
+- Each provider runs isolated (#6).
 
 *What it returns.*
 
-- The judge reports violations, never fixes (#21), with a reason for its verdict as
-  context for whoever troubleshoots it.
+- The judge gives a reason for its verdict, as context for whoever troubleshoots it. It
+  never fixes (#21).
 - Output that fails the verdict schema fails the run loudly (#11).
 
 *Which model.* A configured model is passed to the provider by its full id.
