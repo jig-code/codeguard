@@ -22,6 +22,12 @@ Added and removed blank lines are never part of a change, in any language. Other
 whitespace can change meaning, such as indentation in Python, so codeguard leaves it to
 the formatter. `--all` reviews every file whole.
 
+A rule can skip removal-only changes by listing `removal` in its
+[`ignore`](rule-formats.md#triggers-and-ignore).
+
+A source file that doesn't parse is skipped: no rule runs on it, and a diagnostic that
+doesn't block names the file and the parse error.
+
 A judge rule's violation has its binding's severity, so a violation of an `error` rule
 blocks:
 

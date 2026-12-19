@@ -42,11 +42,16 @@ that doesn't start with a `# ` title, has no statement under it, has no `## Why`
 text, or has a heading other than `## Why`. The frontmatter that older packages' skill files hold is not part of this
 format.
 
-`triggers` names the code the rule's violations need. The judge skips a changed file
-whose [changed lines](how-a-review-works.md#what-a-review-reports) fall inside none of it. A binding without `triggers` gets `[any]`, so packages written before
-triggers still load.
+## Triggers and ignore
 
-A trigger is a gate or a built-in change kind. A gate is an ast-grep rule in
+`triggers` names the code the rule's violations need. The judge skips a changed file
+whose [changed lines](how-a-review-works.md#what-a-review-reports) fall inside none of it.
+A binding without `triggers` gets `[any]`: the rule runs on every change `ignore` leaves.
+
+A trigger is a role or a gate. The built-in change kinds that earlier packages name, such as
+`function-body` or `call`, are still accepted as aliases for roles or gates, so existing
+bindings keep working. The roles are the eight each language's roles file
+captures (see **Languages** in [architecture.md](architecture.md#components)). A gate is an ast-grep rule in
 `<ruleset>/gates/<id>.yml`, tested like a pattern rule by `rule-tests/<id>-test.yml`
 (`invalid` cases are code the gate matches):
 
@@ -61,19 +66,23 @@ rule:
 A file touches a trigger when a changed line falls inside a node it matches. A new file
 touches every trigger it matches. A blank line is never a changed line, in any language:
 adding or removing blank lines fires no trigger, isn't judged and leaves no diagnostic,
-so the blank line before a new method doesn't make its class part of the change. A line
-holding only comments and docstrings touches only `comment` and `docstring`, not the
-function or class around it: prose breaks no code rule. A rule
-that needs every change says `triggers: [any]`; `codeguard test` warns on `any`, `code`,
-`function-body` and `function-signature`. The built-in kinds are `comment`, `docstring`,
-`import`, `function-signature`, `function-body`, `test-function`, `fixture`, `helper-function`,
-`class-header`, `class-attribute`, `module-statement`, `annotation`, `call`,
-`control-flow`, `return-yield`, `collection-literal`, `string-literal`,
-`number-literal`, `attribute-access`, `subscript`, `conditional-expression`,
-`membership-test`, `assert` and `raise`, plus three from the diff:
-`definition-added-or-removed` (a def or class name added or removed), `code` (any line
-that is not only a comment or docstring) and `any`. The syntax table in
-`src/codeguard/syntax/languages/` defines each kind as an ast-grep rule.
+so the blank line before a new method doesn't make its class part of the change. A rule
+that needs every change says `triggers: [any]`; `codeguard test` warns on `any`.
+
+`ignore` removes changes before triggers apply. It defaults to `[comment, import]`. This
+rule reads comments, so it leaves `comment` out of `ignore`, and it skips removal-only
+changes:
+
+```yaml
+rule: no-commented-out-code
+paths: ["**/*.py"]
+ignore: [import, removal]
+```
+
+- A rule opts back in by leaving an entry out of its own `ignore`; a rule about comments
+  leaves out `comment`.
+- `removal` is not in the default. Listing it skips changes that only remove lines. It
+  is the rule author's assertion that a removal can't make the rule fail.
 
 ## A rule in several languages
 
@@ -87,9 +96,9 @@ A path without an extension, like `src/**`, matches every language.
 - When the paths name more than one language, `codeguard eval` reports each language
   apart, as `<id> (python)`, from the cases whose `file` is in that language, and each
   needs an `invalid` case.
-- Triggers work per file: a change kind in any language, a gate only in its `language`.
-  Only Python has change kinds and gates so far: on a file in another language, every
-  trigger fires, and the judge is sent the changed lines without the code around them.
+- Triggers work per file: a role in every language that has a roles file, a gate only in
+  its `language`. A source file that doesn't parse is skipped
+  ([how a review works](how-a-review-works.md)).
 
 ## The rule eval
 
