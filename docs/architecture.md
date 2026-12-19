@@ -79,23 +79,13 @@ run the rule. They never change what the judge is sent.
 **Languages** are described by data in the codeguard package
 ([`syntax/`](../src/codeguard/syntax/)), not by code. Each language has roles files:
 ast-grep YAML rules, written by codeguard, that capture eight roles, among them function,
-class, parameter, comment, test and import. A trigger names a role. The change-kind names
-that earlier bindings use, such as `function-body`, still work as aliases for roles or
-gates.
+class, parameter, comment, test and import. A trigger names a role. Roles and gates are
+both ast-grep rules, so only ast-grep's built-in grammars work, and codeguard loads no
+other.
 
-- **Grammars.** Roles and gates are both ast-grep rules, so only ast-grep's built-in
-  grammars work: Python, Ruby, TypeScript, TSX and JavaScript. codeguard loads no other
-  grammar and builds none.
-- **Python docstrings.** Python's `comment` role includes a rule matching docstrings: a
-  string that is the first statement in a function, class or module body.
-- **Scope entries.** A roles file also holds internal entries for blocks, handlers and
-  guarded blocks, used only to bound the lines the judge sees (#20). Rules can't name
-  them in `triggers`, so the public vocabulary stays at eight roles. Code, not the
-  judge's instructions, enforces the bound: the lines codeguard selects leave out every
-  sibling block of a statement the change lies in, such as the `except` or `else` of a
-  `try` whose body changed. There is no language-free statement
-  widening.
-- **Platforms.** Linux and macOS are supported; CI runs on Linux.
+A roles file also holds internal entries for blocks, handlers and guarded blocks. They
+bound the lines the judge sees (#20) and can't be named in `triggers`. Code, not the
+judge's instructions, enforces that bound.
 
 **A gate** is a per-language ast-grep rule that a rule owns and names in its `triggers`.
 Add one only when a rule's cost warrants it: first measure the rule's fire and skip rate
@@ -180,24 +170,6 @@ Action runs it in CI.
   codeguard's judge fixtures test the judge instead, and follow the
   [LLM test guidelines](../.claude/skills/test-quality/references/eval-testing-guidelines.md#cases).
 
-### Planned, not built
-
-These steps are in the design and the invariants but not in the code. Today the judge is
-the only step that calls a model.
-
-- **Preset list:** a built-in list of critical rules that apply to every review whatever
-  the bindings say. Today only bindings choose rules.
-- **Change classification (model):** a model step that reads a change and drops the rules
-  it can't make fail. It is not the same as the deterministic classification in
-  [`syntax/change_classifier.py`](../src/codeguard/syntax/change_classifier.py), which
-  uses ast-grep to label what a change touches so triggers can work.
-- **Verify:** a second model call that confirms each violation the judge reports before
-  it is reported. It would run only when a violation needs confirming.
-- **Recall tests:** repeated tests that the model still finds known violations, so a
-  model step's variation stays bounded. Nothing has this name today. The closest thing
-  is the rule evals, which run each case several times (see
-  [testing.md](testing.md)).
-
 ## Invariants
 
 Every design must satisfy these. Each number is a stable identifier that other docs and
@@ -229,17 +201,13 @@ the code refer to.
 **Deterministic except where stated**
 
 7. Code decides the candidate rules and each step's prompt.
-   - Bindings map files to rules, a preset list (planned) adds critical concerns, and
-     triggers remove the rules whose code the change can't reach.
-   - Change classification (model, planned) may remove a candidate only by deciding the
-     change cannot make it fail. A failed or timed-out classification keeps every
-     candidate.
-   - Listing `removal` in a rule's `ignore` is the rule author making that decision for
-     removal-only changes.
+   - Bindings map files to rules, and triggers remove the rules whose code the change
+     can't reach.
+   - A rule that lists `removal` in its `ignore` skips removal-only changes: its author
+     asserts that a removal can't make it fail.
    - Choosing rules that no binding maps is out of scope until it can satisfy #2.
-8. At most three steps call a model: change classification and verify (both planned) and
-   the judge. Today only the judge does. Caching and recall tests (planned) bound their
-   variation. Every other step is deterministic.
+8. Only the judge calls a model. Caching bounds its variation. Every other step is
+   deterministic.
 9. Hook inputs come only from documented host payloads, never from the transcript.
 
 **Progress and blocking**
@@ -248,8 +216,8 @@ the code refer to.
     call takes its rule's severity, and where it goes depends on the surface:
     - Locally, it goes to the developer and never blocks the agent, which can't fix it.
       A rule's own error still blocks every stop until it is fixed.
-    - In CI, it fails the review unless the PR carries the `codeguard-allow-judge-errors`
-      label. A bypass is explicit and per change, never the default.
+    - In CI, it fails the review unless a bypass allows it. A bypass is explicit and per
+      change, never the default.
 12. Write-time hooks block only for a failed deterministic check or a judged `error`
     violation. Findings that don't block go only to the person, because anything sent to
     the agent at Stop continues its turn and acts as a block.
