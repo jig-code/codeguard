@@ -21,8 +21,8 @@ is defined once and applies wherever code is written or reviewed.
 
 codeguard has no rules built in. Projects and rule packages supply all of them.
 codeguard keeps private rules of its own for dogfooding, and ships no public rules.
-Language data ships in the codeguard package: for each language it supports, a grammar
-manifest entry and a roles file (see **Languages** below).
+Language data ships in the codeguard package: for each language it supports, a set of
+ast-grep roles rule files (see **Languages** below).
 
 ### Non-goals
 
@@ -108,24 +108,21 @@ codeguard doesn't know which model that is, so a user who changes the CLI's defa
 the cache themselves.
 
 **Languages** are described by data in the codeguard package
-([`syntax/`](../src/codeguard/syntax/)), not by code. Each language has a roles file of
-tree-sitter queries that capture the eight roles: the Helix text objects (function, class,
-parameter, comment, test), the `tags.scm` definitions, and an import overlay. Triggers name
-roles, not node kinds; the built-in change-kind names that earlier bindings use are
-accepted as aliases for roles or gates. Each roles file also holds the block data that scope needs (#20):
-captures for blocks, handlers and guarded blocks. Code, not the judge's instructions,
-enforces that scope: the lines codeguard selects for the judge leave out every sibling
-block of a statement the change lies in, such as the `except` or `else` of a `try` whose
-body changed. There is no language-free statement widening. Helix's MPL-2.0 query files are
-vendored unmodified with their license notice; every codeguard addition lives in a
-separate overlay file.
+([`syntax/`](../src/codeguard/syntax/)), not by code. Each language has roles files:
+ast-grep YAML rules, written by codeguard, that capture eight roles, among them function,
+class, parameter, comment, test and import. ast-grep runs
+both roles and gates, with its built-in grammars (Python, Ruby, TypeScript, TSX and
+JavaScript); codeguard loads no other grammar and builds none. Triggers name roles, not
+node kinds; the built-in change-kind names that earlier bindings use are accepted as
+aliases for roles or gates. Python's `comment` role includes a rule matching docstrings:
+a string that is the first statement in a function, class or module body.
 
-**Grammars** come from tree-sitter-language-pack, pinned and checksummed, and ast-grep
-loads them as custom languages. codeguard builds no grammar of its own. The pack's Python
-grammar is Grammar Orchard's tree-sitter-python-orchard, whose node kinds differ from the
-official tree-sitter-python's, so Python roles files and queries target the Orchard kinds.
-Ruby and TypeScript use the official tree-sitter grammars. Linux and macOS are supported;
-CI runs on Linux.
+A roles file also holds internal entries for blocks, handlers and guarded blocks, used only
+for scope (#20). Rules can't name them in `triggers`; the public vocabulary stays at eight
+roles. Code, not the judge's instructions, enforces that scope: the lines codeguard selects
+for the judge leave out every sibling block of a statement the change lies in, such as the
+`except` or `else` of a `try` whose body changed. There is no language-free statement
+widening. Linux and macOS are supported; CI runs on Linux.
 
 **Narrowing a rule** further is done when its cost warrants it. The rule's fire and skip
 rate and its verdicts, per language, are measured first. If the rule fires on changes it
@@ -133,7 +130,7 @@ can't fail on, its author adds a gate: a per-language ast-grep rule that the rul
 names in its `triggers`.
 
 **A source file that doesn't parse** is skipped: no rule runs on it, and a non-blocking
-diagnostic names the file and the parse error. A config, roles file or query that fails to
+diagnostic names the file and the parse error. A config, roles file or rule that fails to
 load is a fatal error at startup.
 
 **Host adapters** turn a hook payload into a CLI call, and the CLI's result into a block
@@ -148,8 +145,8 @@ Action runs it in CI.
 ### Testing a rule
 
 - Pattern rules and gates: `codeguard test`, with valid and invalid cases and snapshots.
-- Language packs: tests that each grammar loads, each roles query compiles, and each
-  language's role captures match their snapshots.
+- Roles files: tests that each roles rule loads and each language's role captures match
+  their snapshots.
 - Judge rules: `codeguard eval`. Each case is a small fixture repository plus a change,
   with the expected violations. A case passes only when it gets the right verdict on
   every run. The eval prints the judge's reason for every case, as context
@@ -252,7 +249,6 @@ the code refer to.
 
 **Portability**
 
-17. The framework has no rules built in. Language data (roles files and the grammar
-    manifest) ships in the codeguard package, and rules are discovered at runtime.
+17. The framework has no rules built in. Language data (roles files) ships in the codeguard package, and rules are discovered at runtime.
 18. Claude Code and Codex are supported equally, each through its own adapter.
 19. An existing tool or host feature is used whenever it satisfies the other invariants.
