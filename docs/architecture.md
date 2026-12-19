@@ -57,14 +57,24 @@ pattern rule or a judge rule. Passing one rule does not excuse violations owned 
 **Bindings** map files to a rule by path globs. A binding sets the rule's severity, its
 triggers and `ignore` list, and its judge provider and model.
 
-**Triggers and `ignore`** decide which changes a rule runs on. `ignore` removes changes
-before anything else is considered, and defaults to `[comment, import]`. A rule that needs
-them leaves the entry out of its own `ignore`: a comment rule leaves out `comment`.
-`removal` is not in the default; a rule lists it to skip changes that only remove lines,
-which is the rule author's assertion that a removal can't make the rule fail. `triggers`
-then narrow what is left: they name roles or gates (see **Languages** below), and a
-binding without `triggers` means `[any]`. Triggers gate only: they add nothing to what the
-judge is sent.
+**Triggers and `ignore`** decide which changes a rule runs on. Two filters apply in
+order: `ignore` drops changes, then `triggers` keep only the changes the rule cares about.
+Both are set on the binding.
+
+| Setting    | What it does                                              | Default             |
+| ---------- | --------------------------------------------------------- | ------------------- |
+| `ignore`   | Drops these kinds of change before anything else          | `[comment, import]` |
+| `triggers` | Keeps only changes inside these roles or gates            | `[any]`             |
+
+To run on something `ignore` drops by default, a rule leaves it out of its own `ignore`.
+A rule about comments, for example, leaves out `comment`.
+
+`removal` is not in the default. A rule lists it to skip changes that only remove lines.
+Doing so says that removing lines can never make the rule fail, and the rule's author
+makes that call.
+
+Roles and gates are defined under **Languages** below. Triggers only choose which changes
+run the rule. They never change what the judge is sent.
 
 **The review pipeline** ([`review/review.py`](../src/codeguard/review/review.py)) is the
 same code on every surface, so a commit gets the same review at the agent's Stop, in CI
