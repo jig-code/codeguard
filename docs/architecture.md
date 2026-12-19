@@ -110,8 +110,11 @@ the cache themselves.
 tree-sitter queries that capture the eight roles: the Helix text objects (function, class,
 parameter, comment, test), the `tags.scm` definitions, and an import overlay. Triggers name
 roles, not node kinds. Each roles file also holds the block data that scope needs (#20):
-captures for blocks, handlers and guarded blocks, so that widening a change stops at the
-changed block, with no language-free statement widening. Helix's MPL-2.0 query files are
+captures for blocks, handlers and guarded blocks. Code, not the judge's instructions,
+enforces that scope: the judge's diff is libgit2's, but after the judge reports, codeguard
+removes from each violation's lines every sibling block of a statement the change lies in,
+such as the `except` or `else` of a `try` whose body changed, and drops a violation that
+has no changed line left. There is no language-free statement widening. Helix's MPL-2.0 query files are
 vendored unmodified with their license notice; every codeguard addition lives in a
 separate overlay file.
 
