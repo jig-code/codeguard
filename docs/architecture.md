@@ -111,7 +111,8 @@ the cache themselves.
 ([`syntax/`](../src/codeguard/syntax/)), not by code. Each language has a roles file of
 tree-sitter queries that capture the eight roles: the Helix text objects (function, class,
 parameter, comment, test), the `tags.scm` definitions, and an import overlay. Triggers name
-roles, not node kinds. Each roles file also holds the block data that scope needs (#20):
+roles, not node kinds; the built-in change-kind names that earlier bindings use are
+accepted as aliases for roles or gates. Each roles file also holds the block data that scope needs (#20):
 captures for blocks, handlers and guarded blocks. Code, not the judge's instructions,
 enforces that scope: the lines codeguard selects for the judge leave out every sibling
 block of a statement the change lies in, such as the `except` or `else` of a `try` whose
