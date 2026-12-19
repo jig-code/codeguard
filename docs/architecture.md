@@ -180,6 +180,24 @@ Action runs it in CI.
   codeguard's judge fixtures test the judge instead, and follow the
   [LLM test guidelines](../.claude/skills/test-quality/references/eval-testing-guidelines.md#cases).
 
+### Planned, not built
+
+These steps are in the design and the invariants but not in the code. Today the judge is
+the only step that calls a model.
+
+- **Preset list:** a built-in list of critical rules that apply to every review whatever
+  the bindings say. Today only bindings choose rules.
+- **Change classification (model):** a model step that reads a change and drops the rules
+  it can't make fail. It is not the same as the deterministic classification in
+  [`syntax/change_classifier.py`](../src/codeguard/syntax/change_classifier.py), which
+  uses ast-grep to label what a change touches so triggers can work.
+- **Verify:** a second model call that confirms each violation the judge reports before
+  it is reported. It would run only when a violation needs confirming.
+- **Recall tests:** repeated tests that the model still finds known violations, so a
+  model step's variation stays bounded. Nothing has this name today. The closest thing
+  is the rule evals, which run each case several times (see
+  [testing.md](testing.md)).
+
 ## Invariants
 
 Every design must satisfy these. Each number is a stable identifier that other docs and
@@ -211,15 +229,17 @@ the code refer to.
 **Deterministic except where stated**
 
 7. Code decides the candidate rules and each step's prompt.
-   - Bindings map files to rules, a preset list adds critical concerns, and triggers
-     remove the rules whose code the change can't reach.
-   - Change classification may remove a candidate only by deciding the change cannot
-     make it fail. A failed or timed-out classification keeps every candidate.
+   - Bindings map files to rules, a preset list (planned) adds critical concerns, and
+     triggers remove the rules whose code the change can't reach.
+   - Change classification (model, planned) may remove a candidate only by deciding the
+     change cannot make it fail. A failed or timed-out classification keeps every
+     candidate.
    - Listing `removal` in a rule's `ignore` is the rule author making that decision for
      removal-only changes.
    - Choosing rules that no binding maps is out of scope until it can satisfy #2.
-8. Only three steps call a model: change classification, the judge and verify. Caching
-   and recall tests bound their variation. Every other step is deterministic.
+8. At most three steps call a model: change classification and verify (both planned) and
+   the judge. Today only the judge does. Caching and recall tests (planned) bound their
+   variation. Every other step is deterministic.
 9. Hook inputs come only from documented host payloads, never from the transcript.
 
 **Progress and blocking**
