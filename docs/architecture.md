@@ -122,6 +122,11 @@ official tree-sitter-python's, so Python roles files and queries target the Orch
 Ruby and TypeScript use the official tree-sitter grammars. Linux and macOS are supported;
 CI runs on Linux.
 
+**Narrowing a rule** further is done when its cost warrants it. The rule's fire and skip
+rate and its verdicts, per language, are measured first. If the rule fires on changes it
+can't fail on, its author adds a gate: a per-language ast-grep rule that the rule owns and
+names in its `triggers`.
+
 **A source file that doesn't parse** is skipped: no rule runs on it, and a non-blocking
 diagnostic names the file and the parse error. A config, roles file or query that fails to
 load is a fatal error at startup.
