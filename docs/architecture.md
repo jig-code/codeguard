@@ -39,9 +39,8 @@ rule (#1):
 - A pattern rule is an ast-grep rule, for a convention that can be checked mechanically.
   Its note explains why the convention exists and how to fix a violation.
 - A judge rule is one plain Markdown file, `rules/judge/<id>.md`, for a convention that
-  needs judgment: a title, one sentence stating the convention, and a `## Why` section
-  saying why it matters. Every binding names it with `rule: <id>`. The judge grades
-  against the file's text (#2).
+  needs judgment. The judge grades against the file's text (#2). Its format is in
+  [Rule formats](rule-formats.md#a-judge-rules-binding).
 
 Rules live in a project's `.codeguard/` directory or come from rule packages fetched from
 git and pinned to a tag. Every surface reviews with the same rules.
@@ -58,22 +57,10 @@ triggers and `ignore` list, and its judge provider and model.
 
 **Triggers and `ignore`** decide which changes a rule runs on. Two filters apply in
 order: `ignore` drops changes, then `triggers` keep only the changes the rule cares about.
-Both are set on the binding.
-
-| Setting    | What it does                                              | Default             |
-| ---------- | --------------------------------------------------------- | ------------------- |
-| `ignore`   | Drops these kinds of change before anything else          | `[comment, import]` |
-| `triggers` | Keeps only changes inside these roles or gates            | `[any]`             |
-
-To run on something `ignore` drops by default, a rule leaves it out of its own `ignore`.
-A rule about comments, for example, leaves out `comment`.
-
-`removal` is not in the default. A rule lists it to skip changes that only remove lines.
-Doing so says that removing lines can never make the rule fail, and the rule's author
-makes that call.
-
-Roles and gates are defined under **Languages** below. Triggers only choose which changes
-run the rule. They never change what the judge is sent.
+Both are set on the binding; their defaults and use are in
+[Triggers and ignore](rule-formats.md#triggers-and-ignore). Roles and gates are defined
+under **Languages** below. Triggers only choose which changes run the rule. They never
+change what the judge is sent.
 
 **Languages** are described by data in the codeguard package
 ([`syntax/`](../src/codeguard/syntax/)), not by code. Each language has roles files:
@@ -91,8 +78,8 @@ Add one only when a rule's cost warrants it: first measure the rule's fire and s
 and its verdicts, per language. If the rule fires on changes it can't fail on, write a
 gate that matches only the code it can fail on.
 
-**A source file that doesn't parse** is skipped: no rule runs on it, and a non-blocking
-diagnostic names the file and the parse error. A config, roles file or rule that fails to
+**A source file that doesn't parse** is skipped with a non-blocking diagnostic
+([how a review works](how-a-review-works.md)). A config, roles file or rule that fails to
 load is a fatal error at startup.
 
 **The review pipeline** ([`review/review.py`](../src/codeguard/review/review.py)) is the

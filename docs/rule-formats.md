@@ -68,7 +68,6 @@ touches every trigger it matches. A blank line is never a changed line, in any l
 adding or removing blank lines fires no trigger, isn't judged and leaves no diagnostic,
 so the blank line before a new method doesn't make its class part of the change. A rule
 that needs every change says `triggers: [any]`; `codeguard test` warns on `any`.
-Triggers only gate: they add nothing to what the judge is sent.
 
 `ignore` removes changes before triggers apply. It defaults to `[comment, import]`. This
 rule reads comments, so it leaves `comment` out of `ignore`, and it skips removal-only
@@ -98,8 +97,8 @@ A path without an extension, like `src/**`, matches every language.
   apart, as `<id> (python)`, from the cases whose `file` is in that language, and each
   needs an `invalid` case.
 - Triggers work per file: a role in every language that has a roles file, a gate only in
-  its `language`. A source file that doesn't parse is skipped, with a diagnostic that
-  doesn't block.
+  its `language`. A source file that doesn't parse is skipped
+  ([how a review works](how-a-review-works.md)).
 
 ## The rule eval
 
