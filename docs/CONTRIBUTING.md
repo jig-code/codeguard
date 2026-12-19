@@ -42,7 +42,7 @@ limit.
 
 Their fixtures are the cases in `evals/judge/python/rule-evals/`, with the rule files and
 bindings beside them. When a case fails or flips between runs, follow
-[When a rule fails](rule-formats.md#when-a-rule-fails), and look at the judge prompt as well. The plain suite checks each
+[When a rule fails](testing.md#when-a-rule-fails), and look at the judge prompt as well. The plain suite checks each
 case's triggers.
 
 ## Change the writing-rules skill

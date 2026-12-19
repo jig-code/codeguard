@@ -32,12 +32,10 @@ Keep these rules when you change it:
 codeguard raises the floor of the quality of code that a coding agent (Claude Code or
 Codex) writes on its own. Rules state conventions the code should follow, covering
 architecture and design as well as code-level practice. codeguard reviews every change
-against them when the agent stops and in CI, with deterministic checks and an LLM judge,
-and errors block. Each rule is defined once and applies wherever code is written or
+against them when the agent stops and in CI, with deterministic checks and an LLM judge (a model asked whether a change breaks one rule), and errors block. The Stop hook is the command Claude Code or Codex runs each time the agent finishes a turn; codeguard's review runs from it and blocks the stop while errors remain. Each rule is defined once and applies wherever code is written or
 reviewed. [How a review works](how-a-review-works.md) says what a review reports.
 
-**Invariant (no built-in rules):** codeguard has no rules built in. Projects and rule
-packages supply all of them, and rules are discovered at runtime. codeguard keeps private
+**Invariant (no built-in rules):** codeguard has no rules built in. Projects and rule packages (versioned sets of rules fetched from git, described in [Rule packages](rule-packages.md)) supply all of them, and rules are discovered at runtime. codeguard keeps private
 rules of its own for dogfooding and ships no public rules.
 
 What codeguard won't do:
@@ -83,14 +81,12 @@ rubric.
 [`syntax/`](../src/codeguard/syntax/) holds each language as data, not code. A language's
 roles file is a set of ast-grep rules, written by codeguard, that find the kinds of code a
 rule can care about: its roles, which are the `NodeKind` values in
-[`syntax_table.py`](../src/codeguard/syntax/syntax_table.py). A trigger can name any role
-except the internal ones for blocks, handlers and guarded blocks, which bound the lines
+[`syntax_table.py`](../src/codeguard/syntax/syntax_table.py). A rule's binding (see [Bindings](#bindings)) can name a role in its `triggers`, except the internal ones for blocks, handlers and guarded blocks, which bound the lines
 the judge sees. Code, not the judge's instructions, enforces that bound. Language data
 ships in the codeguard package. Only ast-grep's built-in grammars work, and codeguard
 loads no other.
 
-A source file that doesn't parse is skipped with a non-blocking diagnostic, which is the
-message a review reports. A config, roles file or rule that fails to load is a fatal error
+A source file that doesn't parse is skipped with a non-blocking diagnostic, the kind of finding a review reports. A config, roles file or rule that fails to load is a fatal error
 at startup.
 
 ### Bindings
@@ -103,7 +99,7 @@ the bindings.
 
 ### Triggers, ignore and gates
 
-A trigger names a role or a gate. `ignore` then `triggers` decide which changes a rule
+A trigger is an entry in a binding's `triggers` that names a role or a gate. `ignore` then `triggers` decide which changes a rule
 runs on: `ignore` drops changes, then `triggers` keep only the changes the rule cares
 about. Their use is in [Triggers and ignore](rule-formats.md#triggers-and-ignore).
 Triggers only choose which changes run the rule. They never change what the judge is sent.
@@ -137,8 +133,7 @@ each, on every surface. Their diagnostics merge into one result.
 
 ### Judge
 
-The judge grades one rule against one file's change, through a provider that
-[Choose a judge](judges.md) lists. Its instructions are
+The judge grades one rule against one file's change, through a provider, the CLI or API that runs the model, from the list in [Choose a judge](judges.md). Its instructions are
 [`review/judge.md`](../src/codeguard/review/judge.md).
 
 [libgit2](https://libgit2.org/) computes the diff. codeguard never computes a diff; it
@@ -152,7 +147,7 @@ read or when, so a rule's verdict rests on the rule's text alone. When a model f
 read what an obvious case needs, that is a finding about the model, not a reason to change
 the prompt.
 
-**Invariant (isolated judge):** the judge sees only what the harness passes it and what it
+**Invariant (isolated judge):** the judge sees only what codeguard passes it and what it
 reads with read-only tools from the review's files. No user or project config, CLAUDE.md,
 hooks, plugins or skills reach it. Each provider runs isolated.
 
@@ -171,13 +166,14 @@ for whoever troubleshoots it.
 
 [`review/cached_judge.py`](../src/codeguard/review/cached_judge.py) reuses a verdict until
 something the judge's answer depends on changes, so an agent that stops again without
-changing a file doesn't pay for the same judgement twice. A rule eval never uses it,
-because an eval tests the rule, and CI judges a commit fresh. The model a review uses keys
-its verdicts, so changing it judges afresh.
+changing a file doesn't pay for the same judgement twice. A rule eval, which runs a judge
+rule against example edits to check its verdicts ([The rule eval](rule-formats.md#the-rule-eval)), never uses it, because an eval tests the rule, and
+CI judges a commit fresh. The model a review uses keys its verdicts, so changing it judges
+afresh.
 
 ### Host adapters
 
-A host adapter turns a hook payload into a CLI call, and the CLI's result into a block or
+A host is the agent product codeguard runs inside, Claude Code or Codex. A host adapter turns the payload a host's hook sends into a CLI call, and the CLI's result into a block or
 a pass. The only adapter is for Claude Code's Stop and SubagentStop hooks, which block
 every time the agent stops while errors remain.
 
@@ -190,7 +186,7 @@ own adapter.
 ### CLI
 
 The CLI is the core interface to reviewing, testing and evaluating rules
-([CLI reference](cli.md)). The plugin runs the CLI release the major tag `v0` names, and
+([CLI reference](cli.md)). The Claude Code plugin in [`plugin/`](../plugin/) runs the CLI release the major tag `v0` names, and
 the GitHub Action runs it in CI.
 
 ## Cross-cutting concerns
@@ -218,8 +214,7 @@ its variation. Every other step is deterministic, and code decides each step's p
 
 ### Errors and blocking
 
-**Invariant (fail loud):** an internal error fails loud: a visible message and an error
-span. A failed judge call takes its rule's severity, and where it goes depends on the
+**Invariant (fail loud):** an internal error fails loud: a visible message and an error span (a trace record, see [Telemetry](telemetry.md)). A failed judge call takes its rule's severity, and where it goes depends on the
 surface:
 
 - Locally, it goes to the developer and never blocks the agent, which can't fix it. A rule's

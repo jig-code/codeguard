@@ -54,6 +54,22 @@ when it passes all 3 runs. Any change starts again at the first command.
 
 Re-running until a case passes doesn't meet the bar.
 
+## When a rule fails
+
+This covers a rule eval, an LLM test or a judged review that fails, flips between runs or
+reports a warning: the LLM tests' fixtures in `evals/judge`, every rule package, and
+judged reviews of codeguard's own code. Fix the failing case in the rule's wording or in
+the case. Never:
+
+- re-run it until it passes;
+- steer the judge in the prompt;
+- add the case's code to the rule as an example.
+
+Cases follow the writing-rules
+[eval case guidance](../plugin/skills/writing-rules/references/judge-rules.md#write-a-few-clear-eval-cases).
+codeguard's judge fixtures test the judge instead, and follow the
+[LLM test guidelines](../.claude/skills/test-quality/references/eval-testing-guidelines.md#cases).
+
 ## The skill evals
 
 The skill evals run the writing-rules skill's cases, in `plugin/evals/writing-rules/`:
