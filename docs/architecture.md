@@ -83,7 +83,7 @@ both ast-grep rules, so only ast-grep's built-in grammars work, and codeguard lo
 other.
 
 A roles file also holds internal entries for blocks, handlers and guarded blocks. They
-bound the lines the judge sees (#20) and can't be named in `triggers`. Code, not the
+bound the lines the judge sees (#19) and can't be named in `triggers`. Code, not the
 judge's instructions, enforces that bound.
 
 **A gate** is a per-language ast-grep rule that a rule owns and names in its `triggers`.
@@ -98,7 +98,7 @@ load is a fatal error at startup.
 **The review pipeline** ([`review/review.py`](../src/codeguard/review/review.py)) is the
 same code on every surface, so a commit gets the same review at the agent's Stop, in CI
 and from `codeguard review` (#4). Triggers and gates run first and cheaply, so the judge,
-the costly step, is called only for a rule the change could make fail (#20). Pattern
+the costly step, is called only for a rule the change could make fail (#19). Pattern
 rules run before the judge, and a file with a blocking pattern diagnostic skips it,
 because that file has to change anyway.
 
@@ -109,8 +109,8 @@ CLI, Gemini on Vertex AI or Amazon Bedrock. Its instructions are
 *What it is sent.* libgit2 computes the diff, with rename detection and line numbers.
 codeguard never computes a diff; it only chooses which lines of it the judge sees, because
 libgit2 can't widen context to a whole function. It picks the lines by the scope
-rule in #20, and renders them as numbered rows with file line numbers, marking where it omits
-lines.
+rule in #19, and renders them as numbered rows with file line numbers, marking where it
+omits lines.
 
 *What it may read.*
 
@@ -124,8 +124,8 @@ lines.
 *What it returns.*
 
 - The judge gives a reason for its verdict, as context for whoever troubleshoots it. It
-  never fixes (#21).
-- Output that fails the verdict schema fails the run loudly (#11).
+  never fixes (#20).
+- Output that fails the verdict schema fails the run loudly (#10).
 
 *Which model.* A configured model is passed to the provider by its full id.
 **The verdict cache** below says how that keys verdicts.
@@ -208,16 +208,16 @@ the code refer to.
 
 **Progress and blocking**
 
-11. An internal error fails loud: a visible message and an error span. A failed judge
+10. An internal error fails loud: a visible message and an error span. A failed judge
     call takes its rule's severity, and where it goes depends on the surface:
     - Locally, it goes to the developer and never blocks the agent, which can't fix it.
       A rule's own error still blocks every stop until it is fixed.
     - In CI, it fails the review unless a bypass allows it. A bypass is explicit and per
       change, never the default.
-12. Write-time hooks block only for a failed deterministic check or a judged `error`
+11. Write-time hooks block only for a failed deterministic check or a judged `error`
     violation. Findings that don't block go only to the person, because anything sent to
     the agent at Stop continues its turn and acts as a block.
-13. Severity decides blocking: an `error` blocks the Stop hook and CI; `warning`, `info`
+12. Severity decides blocking: an `error` blocks the Stop hook and CI; `warning`, `info`
     and `hint` never block.
     - A pattern rule's severity is in its YAML; a judge rule's is its binding's (default
       `error`).
@@ -227,23 +227,23 @@ the code refer to.
 
 **Scale and cost**
 
-14. Independent concerns are judged in parallel, one request each, on every surface.
+13. Independent concerns are judged in parallel, one request each, on every surface.
     Their diagnostics merge into one result.
-15. Every stage records its time and cost. Optimizations wait until metrics show where
+14. Every stage records its time and cost. Optimizations wait until metrics show where
     time and cost go.
-16. Local judging can use a Claude subscription. CI authentication comes from the
+15. Local judging can use a Claude subscription. CI authentication comes from the
     environment.
 
 **Portability**
 
-17. The framework has no rules built in. Language data (roles files) ships in the
+16. The framework has no rules built in. Language data (roles files) ships in the
     codeguard package; rules are discovered at runtime.
-18. Claude Code and Codex are supported equally, each through its own adapter.
-19. An existing tool or host feature is used whenever it satisfies the other invariants.
+17. Claude Code and Codex are supported equally, each through its own adapter.
+18. An existing tool or host feature is used whenever it satisfies the other invariants.
 
 **What a review checks**
 
-20. A review checks the change, not the files it touches:
+19. A review checks the change, not the files it touches:
     - A rule runs only when the change could make it fail.
     - A violation is reported only when the changed code is part of it, whether or not
       the base already had it. A changed line that breaks a rule is reported, so code a
@@ -255,6 +255,6 @@ the code refer to.
       other functions, and the other blocks of a statement (an edit to a `try` block
       doesn't make its untouched `except` part of the change). The judge may read them as
       context.
-21. The judge reports violations, never fixes. At Stop, the agent's session decides the
+20. The judge reports violations, never fixes. At Stop, the agent's session decides the
     fix; CI only reports. A rule file states what breaks the rule, not how to change the
     code.
